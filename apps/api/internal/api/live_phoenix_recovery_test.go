@@ -29,6 +29,7 @@ type phoenixRecoveryTestFeed struct {
 	pending           bool
 	closeRequest      *domain.SigningRequest
 	closeFill         *normFill
+	onCloseLookup     func()
 	sends             atomic.Int32
 	refreshesRecovery atomic.Int32
 }
@@ -88,6 +89,9 @@ func (f *phoenixRecoveryTestFeed) WaitForFill(ctx context.Context, q *domain.Sig
 func (f *phoenixRecoveryTestFeed) ReconcileClose(context.Context, string) (*domain.SigningRequest, *normFill, error) {
 	f.recoveryMu.Lock()
 	defer f.recoveryMu.Unlock()
+	if f.onCloseLookup != nil {
+		f.onCloseLookup()
+	}
 	return f.closeRequest, f.closeFill, f.lookupErr
 }
 
@@ -286,6 +290,31 @@ func TestPhoenixClosePendingRemainsPendingAndRecoversExactPartialAfterRecreation
 	progress, _ = server.liveStore.GetCloseProgress(context.Background(), position.ID)
 	if progress.Pending != 0 {
 		t.Fatal("terminal close regressed to pending")
+	}
+}
+
+func TestPhoenixCloseRecoveryPersistsFillAtLookupDeadline(t *testing.T) {
+	server, _ := newResidualExposureServer(t)
+	feed := newRecoveryTestFeed()
+	_, accounts := recoveryPhoenixContext(t, feed)
+	server.live.accounts = accounts.leases["phoenix"].registry
+	position := phoenixRecoveryPosition(t, server)
+	const cid = "42"
+	if err := server.liveStore.UpsertCloseOutcome(context.Background(), executor.CloseOutcome{PositionID: position.ID, Leg: 1, Venue: "phoenix", ClientOrderID: cid, RequestedAmount: 1, Accepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	lookup, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	feed.onCloseLookup = cancel
+	feed.closeFill = &normFill{Filled: true, FilledAmount: 1, AvgFillPrice: 100, OrderID: "durable-close"}
+	server.reconcilePhoenixCloseOutcomes(lookup, position)
+	progress, err := server.liveStore.GetCloseProgress(context.Background(), position.ID)
+	if err != nil || progress.Pending != 0 || progress.Confirmed != 1 {
+		t.Fatalf("confirmed close was not persisted when lookup context ended: %+v, %v", progress, err)
+	}
+	stored, err := server.liveStore.GetPosition(context.Background(), position.ID)
+	if err != nil || stored.State != string(executor.ExecStateClosing) || feed.sends.Load() != 0 {
+		t.Fatalf("saving one fill must not close the position or resend: %+v, %v", stored, err)
 	}
 }
 
