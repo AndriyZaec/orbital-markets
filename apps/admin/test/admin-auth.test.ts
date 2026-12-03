@@ -72,4 +72,26 @@ describe('admin token boundary', () => {
       headers: { 'x-analytics-token': 'analytics-secret' },
     })
   })
+
+  it('only proxies the trading account page for an authenticated operator', async () => {
+    const upstream = vi.fn(async () => Response.json({ accounts: [], has_more: false }))
+    vi.stubGlobal('fetch', upstream)
+    const configured = {
+      ...testEnv(),
+      ANALYTICS_API_URL: 'https://api.orbitalmarkets.xyz/',
+      ANALYTICS_API_TOKEN: 'analytics-secret',
+    }
+    const url = 'https://admin.orbitalmarkets.xyz/api/admin/v1/trading-accounts?page=2'
+    expect((await worker.fetch(new Request(url), configured)).status).toBe(401)
+    expect(upstream).not.toHaveBeenCalled()
+
+    const response = await worker.fetch(new Request(url, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }), configured)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(upstream).toHaveBeenCalledWith('https://api.orbitalmarkets.xyz/api/v1/analytics/trading-accounts?page=2', {
+      headers: { 'x-analytics-token': 'analytics-secret' },
+    })
+  })
 })

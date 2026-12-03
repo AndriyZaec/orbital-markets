@@ -27,6 +27,34 @@ func TestConfirmedCloseFillsClosePositionWhenVenuesAreFlat(t *testing.T) {
 	assertPositionState(t, server, executor.ExecStateClosed)
 }
 
+func TestHyperliquidCloseFillTimeoutKeepsResidualCloseable(t *testing.T) {
+	server, database := newCloseConfirmationServer(t, nil, nil, nil)
+	updatedAt := time.Now()
+	server.live.accounts = newAccountFeedRegistry(server.ctx, map[string]accountFeedFactory{
+		"pacifica": &fixedAccountFeedFactory{feed: &fakeAccountFeed{refreshSnapshot: &liveAccountSnapshot{
+			PositionsUpdatedAt: updatedAt, Positions: []liveAccountPosition{{Symbol: "SOL", Side: "long", Size: 0.004}},
+		}}},
+		"hyperliquid": &fixedAccountFeedFactory{feed: &fakeAccountFeed{
+			waitErr: context.DeadlineExceeded, refreshSnapshot: &liveAccountSnapshot{PositionsUpdatedAt: updatedAt},
+		}},
+	}, accountFeedRegistryConfig{})
+	const cid = "close-timeout"
+	const orderID = "accepted-order"
+	server.awaitCloseFill(&domain.SigningRequest{
+		PositionID: "position-residual", Leg: 2, Venue: "hyperliquid", Account: "0xwallet",
+		ClientOrderID: cid, Amount: 1, CreatedAt: time.Now().Add(-time.Second),
+	}, orderID)
+	var recordedOrder string
+	var accepted, resolved bool
+	if err := database.QueryRow(`SELECT order_id, accepted, resolved FROM live_close_outcomes WHERE client_order_id = ?`, cid).Scan(&recordedOrder, &accepted, &resolved); err != nil {
+		t.Fatal(err)
+	}
+	if recordedOrder != orderID || !accepted || !resolved {
+		t.Fatalf("timed-out close must retain the accepted order without blocking residual close: order=%q accepted=%v resolved=%v", recordedOrder, accepted, resolved)
+	}
+	assertPositionState(t, server, executor.ExecStateDegraded)
+}
+
 func TestConfirmedCloseFillsStayClosingWhenVenueStateIsUnavailable(t *testing.T) {
 	server, database := newCloseConfirmationServer(t, nil, nil, errors.New("venue unavailable"))
 	confirmBothCloseFills(server)

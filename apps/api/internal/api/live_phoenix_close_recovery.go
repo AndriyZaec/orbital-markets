@@ -76,6 +76,9 @@ func (s *Server) reconcilePhoenixCloseOutcomes(ctx context.Context, position *ex
 		return
 	}
 	for _, outcome := range rows {
+		if ctx.Err() != nil {
+			return
+		}
 		request, fill, err := source.ReconcileClose(ctx, outcome.ClientOrderID)
 		if err != nil || fill == nil {
 			continue
@@ -95,13 +98,16 @@ func (s *Server) reconcilePhoenixCloseOutcomes(ctx context.Context, position *ex
 		if !outcome.Confirmed {
 			outcome.Error = "Phoenix exact close resolved with residual/no execution; fresh signing required"
 		}
-		if err := s.liveStore.UpsertCloseOutcome(ctx, outcome); err != nil {
+		persist, cancel := context.WithTimeout(s.ctx, closePersistTimeout)
+		if err := s.liveStore.UpsertCloseOutcome(persist, outcome); err != nil {
+			cancel()
 			return
 		}
 		if !outcome.Confirmed {
-			if progress, err := s.liveStore.GetCloseProgress(ctx, position.ID); err == nil && progress.Pending == 0 {
-				_ = s.markCloseDegraded(ctx, position.ID)
+			if progress, err := s.liveStore.GetCloseProgress(persist, position.ID); err == nil && progress.Pending == 0 {
+				_ = s.markCloseDegraded(persist, position.ID)
 			}
 		}
+		cancel()
 	}
 }

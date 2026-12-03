@@ -56,7 +56,13 @@ async function issueInvite(request: Request, env: Env, actor: AccessIdentity, en
 
   let invite = await activeInvite(env, entryId)
   if (!invite) {
-    if (entry.status !== 'approved') return jsonResponse(409, 'invite_not_found', 'The invited entry has no active invite to retry.')
+    const history = await env.WAITLIST_DB.prepare(
+      `SELECT COUNT(*) AS total, COUNT(CASE WHEN status != 'revoked' THEN 1 END) AS not_revoked
+         FROM beta_invites WHERE waitlist_entry_id = ?`,
+    ).bind(entryId).first<{ total: number; not_revoked: number }>()
+    if (!history || history.not_revoked > 0 || (entry.status === 'invited' && history.total === 0)) {
+      return jsonResponse(409, 'invite_replacement_unavailable', 'A replacement can only be issued after the previous invite is disabled.')
+    }
     try {
       invite = await createInvite(env, entryId)
     } catch (error) {

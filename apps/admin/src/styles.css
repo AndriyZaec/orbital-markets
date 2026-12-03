@@ -69,6 +69,11 @@ td input { accent-color: #72d4ff; }
 .status-invited { border-color: rgba(114, 167, 255, .3); color: #a8c8ff; background: rgba(114, 167, 255, .08); }
 .status-delivery_failed { border-color: rgba(245, 142, 74, .3); color: #ffb27e; background: rgba(245, 142, 74, .08); }
 .table-state { padding: 34px; color: #71859d; text-align: center; }
+.trading-account-cell, .trading-pair-row th { text-transform: none; letter-spacing: normal; }
+.trading-account-binding { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 5px; }
+.trading-account-binding code { overflow-wrap: anywhere; }
+.trading-pair-row th { padding-left: 24px; }
+.trading-pagination { display: flex; align-items: center; gap: 12px; }
 .load-more { justify-self: center; border: 1px solid #2a4966; border-radius: 7px; padding: 9px 16px; color: #bceeff; background: rgba(114, 212, 255, .08); cursor: pointer; font-size: 11px; font-weight: 700; }
 .load-more:disabled { cursor: wait; opacity: .55; }
 .inline-error { margin: 0; border-left: 2px solid #e25b74; padding: 9px 12px; color: #ff9bad; background: rgba(226, 91, 116, .08); font-size: 12px; }

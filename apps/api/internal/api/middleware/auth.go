@@ -16,13 +16,14 @@ import (
 )
 
 const (
-	cookieName        = "__beta"
-	bearerPrefix      = "Bearer "
-	healthPath        = "/api/v1/health"
-	analyticsPath     = "/api/v1/analytics"
-	weeklyAPRPath     = "/api/v1/analytics/weekly-apr"
-	publicMetricsPath = "/api/v1/public/metrics"
-	expectedAlgHdr    = "HS256"
+	cookieName          = "__beta"
+	bearerPrefix        = "Bearer "
+	healthPath          = "/api/v1/health"
+	analyticsPath       = "/api/v1/analytics"
+	weeklyAPRPath       = "/api/v1/analytics/weekly-apr"
+	tradingAccountsPath = "/api/v1/analytics/trading-accounts"
+	publicMetricsPath   = "/api/v1/public/metrics"
+	expectedAlgHdr      = "HS256"
 )
 
 var (
@@ -53,7 +54,7 @@ func Auth(secret string, logger *slog.Logger, cookieNames ...string) func(http.H
 	key := []byte(secret)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == healthPath || r.URL.Path == analyticsPath || r.URL.Path == weeklyAPRPath || r.URL.Path == publicMetricsPath {
+			if r.URL.Path == healthPath || r.URL.Path == analyticsPath || r.URL.Path == weeklyAPRPath || r.URL.Path == tradingAccountsPath || r.URL.Path == publicMetricsPath {
 				next.ServeHTTP(w, r)
 				return
 			}

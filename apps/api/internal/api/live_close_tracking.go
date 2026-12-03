@@ -12,6 +12,7 @@ import (
 const (
 	closeFillThreshold   = 0.995
 	closeSubmissionGrace = 5 * time.Second
+	closePersistTimeout  = 5 * time.Second
 )
 
 func (s *Server) trackCloseSubmission(req *domain.SigningRequest, result *domain.SubmissionResult) {
@@ -74,14 +75,15 @@ func (s *Server) recordAmbiguousCloseSubmission(req *domain.SigningRequest, reas
 }
 
 func (s *Server) awaitCloseFill(req *domain.SigningRequest, orderID string) {
-	ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
-	defer cancel()
+	lookup, cancelLookup := context.WithTimeout(s.ctx, 20*time.Second)
+	fill, err := s.waitForLegFill(lookup, req)
+	cancelLookup()
 
-	fill, err := s.waitForLegFill(ctx, req)
+	// A spent venue deadline must not prevent us from recording the outcome.
+	ctx, cancel := context.WithTimeout(s.ctx, closePersistTimeout)
+	defer cancel()
 	if req.Venue == "phoenix" && err != nil {
-		persist, done := context.WithTimeout(s.ctx, 5*time.Second)
-		defer done()
-		_ = s.liveStore.UpsertCloseOutcome(persist, executor.CloseOutcome{PositionID: req.PositionID, Leg: req.Leg, Venue: req.Venue, ClientOrderID: req.ClientOrderID, OrderID: orderID, RequestedAmount: req.Amount, Accepted: orderID != "", Resolved: false, Error: "Phoenix close outcome remains uncertain; reconciliation required"})
+		_ = s.liveStore.UpsertCloseOutcome(ctx, executor.CloseOutcome{PositionID: req.PositionID, Leg: req.Leg, Venue: req.Venue, ClientOrderID: req.ClientOrderID, OrderID: orderID, RequestedAmount: req.Amount, Accepted: orderID != "", Resolved: false, Error: "Phoenix close outcome remains uncertain; reconciliation required"})
 		return
 	}
 	ratio := 0.0
@@ -110,6 +112,7 @@ func (s *Server) awaitCloseFill(req *domain.SigningRequest, orderID string) {
 		return
 	}
 	if !confirmed {
+		cancel()
 		// IOC fills can reach venue position state before (or without) the
 		// account-scoped fill stream event. Venue truth is the final fallback.
 		position, positionErr := s.liveStore.GetPosition(s.ctx, req.PositionID)
@@ -127,7 +130,9 @@ func (s *Server) awaitCloseFill(req *domain.SigningRequest, orderID string) {
 				return
 			}
 		}
-		s.markCloseFailed(ctx, req, outcome.Error)
+		persist, done := context.WithTimeout(s.ctx, closePersistTimeout)
+		defer done()
+		s.markCloseFailed(persist, req, outcome.Error)
 		return
 	}
 
