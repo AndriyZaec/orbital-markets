@@ -136,6 +136,29 @@ export async function getWeeklyAPR(signal?: AbortSignal): Promise<WeeklyAPRRepor
   return get<WeeklyAPRReport>('/api/admin/v1/weekly-apr', signal)
 }
 
+export interface TradingTotals {
+  open_volume: number
+  close_volume: number
+  positions: number
+  closed_positions: number
+  closed_pnl: number | null
+}
+
+export interface TradingAccount extends TradingTotals {
+  accounts: Record<string, string>
+  pairs: (TradingTotals & { asset: string })[]
+}
+
+export interface TradingAccountsReport {
+  generated_at: string
+  accounts: TradingAccount[]
+  has_more: boolean
+}
+
+export function getTradingAccounts(page: number, signal?: AbortSignal): Promise<TradingAccountsReport> {
+  return get<TradingAccountsReport>(`/api/admin/v1/trading-accounts?page=${page}`, signal)
+}
+
 export async function issueInvite(entryId: string): Promise<void> {
   await mutate(`/api/admin/v1/waitlist/${encodeURIComponent(entryId)}/invites`)
 }

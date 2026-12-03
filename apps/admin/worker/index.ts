@@ -29,6 +29,10 @@ export default {
           let response: Response
           if (path === '/analytics' && request.method === 'GET') response = await proxyAnalytics(env, '/api/v1/analytics')
           else if (path === '/weekly-apr' && request.method === 'GET') response = await proxyAnalytics(env, '/api/v1/analytics/weekly-apr')
+          else if (path === '/trading-accounts' && request.method === 'GET') {
+            const query = new URLSearchParams({ page: url.searchParams.get('page') ?? '1' })
+            response = await proxyAnalytics(env, `/api/v1/analytics/trading-accounts?${query}`)
+          }
           else if (path.startsWith('/invites/') || path.match(/^\/waitlist\/[^/]+\/invites$/)) {
             response = await handleInviteRoute(request, env, identity, path)
           } else response = await handleWaitlistRoute(request, env, identity, path)

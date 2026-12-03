@@ -4,8 +4,9 @@ import { AuditPage } from './features/AuditPage'
 import { AnalyticsPage } from './features/AnalyticsPage'
 import { WaitlistPage } from './features/WaitlistPage'
 import { WeeklyAPRPage } from './features/WeeklyAPRPage'
+import { TradingAccountsPage } from './features/TradingAccountsPage'
 
-type AdminSection = 'overview' | 'weekly-apr' | 'waitlist' | 'users' | 'audit'
+type AdminSection = 'overview' | 'weekly-apr' | 'trading-accounts' | 'waitlist' | 'users' | 'audit'
 
 interface AdminIdentity {
   email: string
@@ -78,6 +79,7 @@ export function App() {
         <nav aria-label="Admin sections">
           <NavItem active={section === 'overview'} onClick={() => setSection('overview')} label="Overview" />
           <NavItem active={section === 'weekly-apr'} onClick={() => setSection('weekly-apr')} label="Weekly APR" />
+          <NavItem active={section === 'trading-accounts'} onClick={() => setSection('trading-accounts')} label="Trading accounts" />
           <NavItem active={section === 'waitlist'} onClick={() => setSection('waitlist')} label="Waitlist" />
           <NavItem active={section === 'users'} onClick={() => setSection('users')} label="Users" />
           <NavItem active={section === 'audit'} onClick={() => setSection('audit')} label="Audit log" />
@@ -89,7 +91,7 @@ export function App() {
           <div><span className="eyebrow">Beta operations</span><h1>{sectionTitle(section)}</h1></div>
           <div className="operator"><span className="status-dot" />{identity.email}</div>
         </header>
-        <section className="page-content">{section === 'overview' ? <AnalyticsPage /> : section === 'weekly-apr' ? <WeeklyAPRPage /> : section === 'waitlist' ? <WaitlistPage key="waitlist" /> : section === 'users' ? <WaitlistPage key="users" mode="users" /> : <AuditPage />}</section>
+        <section className="page-content">{section === 'overview' ? <AnalyticsPage /> : section === 'weekly-apr' ? <WeeklyAPRPage /> : section === 'trading-accounts' ? <TradingAccountsPage /> : section === 'waitlist' ? <WaitlistPage key="waitlist" /> : section === 'users' ? <WaitlistPage key="users" mode="users" /> : <AuditPage />}</section>
       </main>
     </div>
   )
@@ -100,5 +102,6 @@ function NavItem({ active, onClick, label }: { active: boolean; onClick: () => v
 }
 
 function sectionTitle(section: AdminSection): string {
+  if (section === 'trading-accounts') return 'Trading accounts'
   return section === 'overview' ? 'Operations overview' : section === 'weekly-apr' ? 'Weekly APR' : section === 'waitlist' ? 'Waitlist' : section === 'users' ? 'Users' : 'Audit log'
 }

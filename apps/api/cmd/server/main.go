@@ -148,7 +148,16 @@ func main() {
 		srv.EnableAsterReferenceLeverage(asterReference)
 	}
 	srv.EnableProductAnalytics(productAnalytics)
-	srv.EnableAnalyticsAccessToken(os.Getenv("ANALYTICS_ACCESS_TOKEN"))
+	analyticsToken := os.Getenv("ANALYTICS_ACCESS_TOKEN")
+	srv.EnableAnalyticsAccessToken(analyticsToken)
+	if analyticsToken != "" {
+		if reader, err := db.OpenReadOnly(dbPath); err != nil {
+			logger.Warn("trading account report disabled", "err", err)
+		} else {
+			defer reader.Close()
+			srv.EnableTradingAccounts(reader)
+		}
+	}
 	srv.EnableAnalyticsDatabase(analyticsDatabase)
 	if telegram != nil && telegram.links != nil {
 		srv.EnableTelegramLinks(telegram.links)
