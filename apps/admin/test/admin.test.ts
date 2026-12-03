@@ -59,7 +59,7 @@ describe('waitlist admin operations', () => {
 })
 
 describe('invite lifecycle', () => {
-  it('writes the same invite to D1 and KV, sends both email formats, then disables it', async () => {
+  it('writes the invite to D1 and KV, then sends a new code after revoke', async () => {
     await addEntry('invite-owner', 'approved')
     const send = vi.fn(async () => new Response(JSON.stringify({ id: 'message-1' }), { status: 200 }))
     vi.stubGlobal('fetch', send)
@@ -71,10 +71,29 @@ describe('invite lifecycle', () => {
     expect(send).toHaveBeenCalledWith('https://api.resend.com/emails', expect.objectContaining({ method: 'POST', body: expect.stringContaining(issued.code) }))
     expect(await env.BETA_INVITES.get(`invite:${issued.code}`)).toContain('invite-owner')
 
+    await env.WAITLIST_DB.prepare("UPDATE beta_invites SET status = 'redeemed' WHERE id = ?").bind(issued.id).run()
+    const issuePath = '/waitlist/invite-owner/invites'
+    const replacementInit = { method: 'POST', headers: { 'Idempotency-Key': 'issue-replacement-key' } }
+    const anotherActor = { email: 'replacement-operator@example.com' }
+    const blocked = await handleInviteRoute(request(issuePath, replacementInit), inviteEnv, anotherActor, issuePath)
+    expect(blocked.status).toBe(409)
+    expect(send).toHaveBeenCalledTimes(1)
+
     const revoke = await handleInviteRoute(request(`/invites/${issued.id}/revoke`, { method: 'POST', headers: { 'Idempotency-Key': 'revoke-key-1' } }), inviteEnv, actor, `/invites/${issued.id}/revoke`)
     expect(revoke.status).toBe(200)
     expect(await env.BETA_INVITES.get(`invite:${issued.code}`)).toContain('revoked_at')
     expect(await env.WAITLIST_DB.prepare('SELECT status FROM beta_invites WHERE id = ?').bind(issued.id).first()).toEqual({ status: 'revoked' })
+
+    const replacement = await handleInviteRoute(request(issuePath, replacementInit), inviteEnv, anotherActor, issuePath)
+    expect(replacement.status).toBe(200)
+    const body = await replacement.json()
+    expect(body).toMatchObject({ invite: { status: 'sent', waitlist_entry_id: 'invite-owner' } })
+    expect(body.invite.code).not.toBe(issued.code)
+    expect(await env.BETA_INVITES.get(`invite:${body.invite.code}`)).toContain('invite-owner')
+    expect(await env.BETA_INVITES.get(`invite:${issued.code}`)).toContain('revoked_at')
+    const replay = await handleInviteRoute(request(issuePath, replacementInit), inviteEnv, anotherActor, issuePath)
+    expect(await replay.json()).toMatchObject({ invite: { code: body.invite.code, idempotent: true } })
+    expect(send).toHaveBeenCalledTimes(2)
   })
 
   it('preserves a delivery failure for a safe resend', async () => {
